@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Backend.Auth;
+using Backend.Submissions;
 
 namespace Backend.Awork;
 
@@ -280,7 +281,8 @@ public class AworkApiService
 
                 var form = new MultipartFormDataContent();
                 var fileContent = new ByteArrayContent(fileData);
-                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(GetMimeType(fileName));
+                var contentType = UploadFileTypes.ContentTypes.GetValueOrDefault(Path.GetExtension(fileName), "application/octet-stream");
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
                 form.Add(fileContent, "file", fileName);
                 request.Content = form;
                 return request;
@@ -332,26 +334,6 @@ public class AworkApiService
             Console.WriteLine($"Failed to track event {eventName}: {ex.Message}");
             return false;
         }
-    }
-
-    private static string GetMimeType(string fileName)
-    {
-        var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        return ext switch
-        {
-            ".pdf" => "application/pdf",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".png" => "image/png",
-            ".gif" => "image/gif",
-            ".doc" => "application/msword",
-            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            ".xls" => "application/vnd.ms-excel",
-            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            ".txt" => "text/plain",
-            ".csv" => "text/csv",
-            ".zip" => "application/zip",
-            _ => "application/octet-stream"
-        };
     }
 
     private async Task<T?> MakeAworkRequest<T>(Guid userId, string endpoint) where T : class
