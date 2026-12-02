@@ -5,16 +5,20 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   AZURE_CONTAINER_REGISTRY: awork.azurecr.io
+  ACR_TOKEN_NAME: awork-forms-ci-push
   IMAGE_NAME: awork-forms
   RESOURCE_GROUP: awork-global
   CONTAINER_APP_NAME: awork-forms
 
 jobs:
-  build-and-deploy:
+  build-and-test:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -50,24 +54,63 @@ jobs:
         run: npm run build
         working-directory: frontend
 
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: awork-forms-production-deploy
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t "$AZURE_CONTAINER_REGISTRY/$IMAGE_NAME:$GITHUB_SHA" .
+
+      - name: Login to Azure Container Registry
+        env:
+          ACR_TOKEN_PASSWORD: ${{ secrets.FORMS_ACR_PUSH_PASSWORD }}
+        run: printf '%s' "$ACR_TOKEN_PASSWORD" | docker login "$AZURE_CONTAINER_REGISTRY" --username "$ACR_TOKEN_NAME" --password-stdin
+
+      - name: Push image
+        run: |
+          image="$AZURE_CONTAINER_REGISTRY/$IMAGE_NAME"
+          docker tag "$image:$GITHUB_SHA" "$image:latest"
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"
+
       - name: Login to Azure
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Login to Azure Container Registry
-        run: az acr login --name awork
-
-      - name: Build and push image
-        run: |
-          docker build -t ${{ env.AZURE_CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }} .
-          docker build -t ${{ env.AZURE_CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:latest .
-          docker push ${{ env.AZURE_CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          docker push ${{ env.AZURE_CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          client-id: ${{ secrets.FORMS_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.FORMS_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.FORMS_AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy to Azure Container Apps
         run: |
+          revision_suffix="gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          expected_revision="$CONTAINER_APP_NAME--$revision_suffix"
           az containerapp update \
-            --name ${{ env.CONTAINER_APP_NAME }} \
-            --resource-group ${{ env.RESOURCE_GROUP }} \
-            --image ${{ env.AZURE_CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$AZURE_CONTAINER_REGISTRY/$IMAGE_NAME:$GITHUB_SHA" \
+            --revision-suffix "$revision_suffix" \
+            --no-wait --output none
+
+          for attempt in {1..30}; do
+            ready_revision=$(az containerapp show --name "$CONTAINER_APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" --query properties.latestReadyRevisionName --output tsv)
+            if [[ "$ready_revision" == "$expected_revision" ]]; then
+              echo "Revision $expected_revision is ready."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Revision $expected_revision did not become ready. Latest ready revision: $ready_revision" >&2
+          exit 1
