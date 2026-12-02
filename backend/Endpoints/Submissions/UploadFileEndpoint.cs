@@ -1,5 +1,7 @@
 using Backend.Data;
 using Backend.Data.Entities;
+using Backend.Submissions;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -9,7 +11,10 @@ namespace Backend.Endpoints.Submissions;
 public class UploadFileEndpoint : IEndpoint
 {
     private const int DefaultMaxFileSizeMb = 10;
-    private const int HardMaxFileSizeMb = 25;
+    private const int HardMaxFileSizeMb = 100;
+    private const long BytesPerMb = 1024L * 1024;
+    // Reserve room for multipart headers and the field ID.
+    private const long MaxRequestBodyBytes = (HardMaxFileSizeMb + 1) * BytesPerMb;
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -24,24 +29,20 @@ public class UploadFileEndpoint : IEndpoint
             if (!context.Request.HasFormContentType)
                 return Results.BadRequest(new { error = "Request must be multipart/form-data" });
 
-            var requestForm = await context.Request.ReadFormAsync();
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } requestSize)
+                requestSize.MaxRequestBodySize = MaxRequestBodyBytes;
+
+            var requestForm = await context.Request.ReadFormAsync(context.RequestAborted);
             var formFile = requestForm.Files.GetFile("file");
             if (formFile == null || formFile.Length == 0)
                 return Results.BadRequest(new { error = "No file uploaded" });
 
             // Hard safety net for memory/storage usage, independent of field-level limits.
-            if (formFile.Length > HardMaxFileSizeMb * 1024 * 1024)
-                return Results.BadRequest(new { error = $"File size must be less than {HardMaxFileSizeMb}MB" });
-
-            var allowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp",
-                ".doc", ".docx", ".xls", ".xlsx",
-                ".txt", ".csv", ".zip"
-            };
+            if (formFile.Length > HardMaxFileSizeMb * BytesPerMb)
+                return Results.BadRequest(new { error = $"File size must be at most {HardMaxFileSizeMb}MB" });
 
             var extension = Path.GetExtension(formFile.FileName);
-            if (string.IsNullOrWhiteSpace(extension) || !allowedExtensions.Contains(extension))
+            if (!UploadFileTypes.ContentTypes.TryGetValue(extension, out var contentType))
                 return Results.BadRequest(new { error = "Invalid file type" });
 
             var configuredMaxFileSizeMb = DefaultMaxFileSizeMb;
@@ -63,13 +64,12 @@ public class UploadFileEndpoint : IEndpoint
                     configuredMaxFileSizeMb = Math.Min(fileField.MaxFileSizeMB.Value, HardMaxFileSizeMb);
             }
 
-            if (formFile.Length > configuredMaxFileSizeMb * 1024L * 1024L)
-                return Results.BadRequest(new { error = $"File size must be less than {configuredMaxFileSizeMb}MB" });
+            if (formFile.Length > configuredMaxFileSizeMb * BytesPerMb)
+                return Results.BadRequest(new { error = $"File size must be at most {configuredMaxFileSizeMb}MB" });
 
-            // Read file into memory
-            using var memoryStream = new MemoryStream();
-            await formFile.CopyToAsync(memoryStream);
-            var fileData = memoryStream.ToArray();
+            var fileData = new byte[formFile.Length];
+            await using var fileStream = formFile.OpenReadStream();
+            await fileStream.ReadExactlyAsync(fileData, context.RequestAborted);
 
             // Create file upload record
             var fileUpload = new FileUpload
@@ -77,7 +77,7 @@ public class UploadFileEndpoint : IEndpoint
                 PublicId = Guid.NewGuid(),
                 FormPublicId = publicId,
                 FileName = formFile.FileName,
-                ContentType = formFile.ContentType ?? "application/octet-stream",
+                ContentType = contentType,
                 FileSize = formFile.Length,
                 Data = fileData,
                 CreatedAt = DateTime.UtcNow

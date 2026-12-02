@@ -70,6 +70,13 @@ describe('createField', () => {
     expect(field.label).toBe('Date');
   });
 
+  it('creates a file field that accepts all supported types by default', () => {
+    const field = createField('file');
+
+    expect(field.acceptedFileTypes).toBeUndefined();
+    expect(field.maxFileSizeMB).toBe(10);
+  });
+
   it('should create a select field with default options', () => {
     const field = createField('select');
 

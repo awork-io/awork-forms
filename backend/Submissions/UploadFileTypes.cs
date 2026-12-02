@@ -1,0 +1,57 @@
+namespace Backend.Submissions;
+
+internal static class UploadFileTypes
+{
+    internal static readonly IReadOnlyDictionary<string, string> ContentTypes =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [".pdf"] = "application/pdf",
+            [".doc"] = "application/msword",
+            [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            [".odt"] = "application/vnd.oasis.opendocument.text",
+            [".pages"] = "application/vnd.apple.pages",
+            [".rtf"] = "application/rtf",
+            [".txt"] = "text/plain",
+            [".md"] = "text/markdown",
+            [".xls"] = "application/vnd.ms-excel",
+            [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            [".ods"] = "application/vnd.oasis.opendocument.spreadsheet",
+            [".numbers"] = "application/vnd.apple.numbers",
+            [".csv"] = "text/csv",
+            [".tsv"] = "text/tab-separated-values",
+            [".ppt"] = "application/vnd.ms-powerpoint",
+            [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            [".odp"] = "application/vnd.oasis.opendocument.presentation",
+            [".key"] = "application/vnd.apple.keynote",
+            [".jpg"] = "image/jpeg",
+            [".jpeg"] = "image/jpeg",
+            [".png"] = "image/png",
+            [".gif"] = "image/gif",
+            [".webp"] = "image/webp",
+            [".avif"] = "image/avif",
+            [".heic"] = "image/heic",
+            [".heif"] = "image/heif",
+            [".bmp"] = "image/bmp",
+            [".tif"] = "image/tiff",
+            [".tiff"] = "image/tiff",
+            [".svg"] = "image/svg+xml",
+            [".ai"] = "application/postscript",
+            [".eps"] = "application/postscript",
+            [".psd"] = "image/vnd.adobe.photoshop",
+            [".indd"] = "application/x-indesign",
+            [".fig"] = "application/octet-stream",
+            [".mp4"] = "video/mp4",
+            [".mov"] = "video/quicktime",
+            [".webm"] = "video/webm",
+            [".mp3"] = "audio/mpeg",
+            [".m4a"] = "audio/mp4",
+            [".wav"] = "audio/wav",
+            [".ogg"] = "audio/ogg",
+            [".flac"] = "audio/flac",
+            [".zip"] = "application/zip",
+            [".7z"] = "application/x-7z-compressed",
+            [".rar"] = "application/vnd.rar",
+            [".tar"] = "application/x-tar",
+            [".gz"] = "application/gzip"
+        };
+}

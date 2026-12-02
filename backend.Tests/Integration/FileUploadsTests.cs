@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Backend.Forms;
+using Microsoft.AspNetCore.Hosting;
 using Xunit;
 
 namespace Backend.Tests.Integration;
@@ -25,8 +26,15 @@ public class FileUploadsTests
         public long FileSize { get; set; }
     }
 
-    [Fact]
-    public async Task UploadAndDownloadFile_RoundTripsContent()
+    [Theory]
+    [InlineData("brief.txt", "text/plain", ".txt")]
+    [InlineData("brief.PPTX", "application/vnd.openxmlformats-officedocument.presentationml.presentation", null)]
+    [InlineData("brief.key", "application/vnd.apple.keynote", null)]
+    [InlineData("brief.heic", "image/heic", null)]
+    [InlineData("brief.svg", "image/svg+xml", null)]
+    [InlineData("brief.mp4", "video/mp4", null)]
+    [InlineData("brief.7z", "application/x-7z-compressed", null)]
+    public async Task UploadAndDownloadFile_RoundTripsContent(string fileName, string contentType, string? acceptedFileTypes)
     {
         var (_, token) = await _factory.SeedUserAsync();
         using var client = _factory.CreateAuthenticatedClient(token);
@@ -40,7 +48,7 @@ public class FileUploadsTests
                 type = "file",
                 label = "Attachment",
                 required = false,
-                acceptedFileTypes = ".txt",
+                acceptedFileTypes,
                 maxFileSizeMB = 10
             }
         });
@@ -60,8 +68,8 @@ public class FileUploadsTests
         var fileBytes = Encoding.UTF8.GetBytes("hello upload");
         using var formContent = new MultipartFormDataContent();
         using var fileContent = new ByteArrayContent(fileBytes);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
-        formContent.Add(fileContent, "file", "hello.txt");
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        formContent.Add(fileContent, "file", fileName);
         formContent.Add(new StringContent(fileFieldId), "fieldId");
 
         var uploadResponse = await client.PostAsync($"/api/f/{created!.PublicId}/upload", formContent);
@@ -69,7 +77,7 @@ public class FileUploadsTests
 
         var upload = await uploadResponse.Content.ReadFromJsonAsync<UploadResponse>();
         Assert.NotNull(upload);
-        Assert.Equal("hello.txt", upload!.FileName);
+        Assert.Equal(fileName, upload!.FileName);
         Assert.Contains("/api/files/", upload.FileUrl);
 
         var downloadResponse = await client.GetAsync(upload.FileUrl);
@@ -77,7 +85,8 @@ public class FileUploadsTests
 
         var downloaded = await downloadResponse.Content.ReadAsByteArrayAsync();
         Assert.Equal(fileBytes, downloaded);
-        Assert.Equal("text/plain", downloadResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(contentType, downloadResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", downloadResponse.Content.Headers.ContentDisposition?.DispositionType);
     }
 
     [Fact]
@@ -123,11 +132,16 @@ public class FileUploadsTests
         Assert.Equal(HttpStatusCode.BadRequest, uploadResponse.StatusCode);
     }
 
-    [Fact]
-    public async Task UploadFile_Allows_LargerThan10Mb_WhenFieldLimitIsHigher()
+    [Theory]
+    [InlineData(0, HttpStatusCode.OK)]
+    [InlineData(1, HttpStatusCode.BadRequest)]
+    public async Task UploadFile_Enforces100MbLimitUsingKestrel(int extraBytes, HttpStatusCode expectedStatus)
     {
         var (_, token) = await _factory.SeedUserAsync();
-        using var client = _factory.CreateAuthenticatedClient(token);
+        await using var uploadFactory = _factory.WithWebHostBuilder(builder => builder.UseUrls("http://127.0.0.1:0"));
+        uploadFactory.UseKestrel();
+        using var client = uploadFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var fileFieldId = "file-1";
         var fieldsJson = JsonSerializer.Serialize(new[]
@@ -139,7 +153,7 @@ public class FileUploadsTests
                 label = "Attachment",
                 required = false,
                 acceptedFileTypes = ".txt",
-                maxFileSizeMB = 20
+                maxFileSizeMB = 100
             }
         });
 
@@ -155,7 +169,7 @@ public class FileUploadsTests
         var created = await createResponse.Content.ReadFromJsonAsync<FormDetailDto>();
         Assert.NotNull(created);
 
-        var fileBytes = new byte[11 * 1024 * 1024];
+        var fileBytes = new byte[100 * 1024 * 1024 + extraBytes];
         using var formContent = new MultipartFormDataContent();
         using var fileContent = new ByteArrayContent(fileBytes);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
@@ -163,6 +177,12 @@ public class FileUploadsTests
         formContent.Add(new StringContent(fileFieldId), "fieldId");
 
         var uploadResponse = await client.PostAsync($"/api/f/{created!.PublicId}/upload", formContent);
-        Assert.Equal(HttpStatusCode.OK, uploadResponse.StatusCode);
+        Assert.Equal(expectedStatus, uploadResponse.StatusCode);
+        if (expectedStatus == HttpStatusCode.OK)
+        {
+            var upload = await uploadResponse.Content.ReadFromJsonAsync<UploadResponse>();
+            Assert.NotNull(upload);
+            Assert.Equal(fileBytes.LongLength, upload.FileSize);
+        }
     }
 }

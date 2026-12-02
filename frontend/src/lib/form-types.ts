@@ -351,7 +351,6 @@ export function createField(type: FieldType, t?: TFunction): FormField {
   if (type === 'file') {
     return {
       ...baseField,
-      acceptedFileTypes: '.pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg',
       maxFileSizeMB: 10,
     };
   }
