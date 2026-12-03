@@ -288,7 +288,7 @@
     "required": "Erforderlich",
     "requiredDescription": "Benutzer müssen dieses Feld ausfüllen",
     "acceptedTypes": "Zulässige Dateitypen",
-    "acceptedTypesPlaceholder": ".pdf,.doc,.docx,.png,.jpg",
+    "acceptedTypesPlaceholder": ".pdf,.doc,.docx,.pptx,.png,.jpg",
     "acceptedTypesHelp": "Leer lassen, um alle unterstützten Dateitypen zuzulassen. Zum Einschränken Dateiendungen durch Kommas trennen.",
     "maxFileSize": "Max. Dateigröße (MB)",
     "dropdownOptions": "Auswahloptionen",

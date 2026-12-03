@@ -288,7 +288,7 @@
     "required": "Required",
     "requiredDescription": "User must fill this field to submit",
     "acceptedTypes": "Accepted File Types",
-    "acceptedTypesPlaceholder": ".pdf,.doc,.docx,.png,.jpg",
+    "acceptedTypesPlaceholder": ".pdf,.doc,.docx,.pptx,.png,.jpg",
     "acceptedTypesHelp": "Leave blank to allow all supported file types. To restrict uploads, enter a comma-separated list of file extensions.",
     "maxFileSize": "Max File Size (MB)",
     "dropdownOptions": "Dropdown Options",
