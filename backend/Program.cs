@@ -148,7 +148,8 @@ builder.Services.AddSingleton<FormOwnerTokenKeepaliveRunner>();
 builder.Services.AddHostedService(sp => new FormOwnerTokenKeepaliveService(
     sp.GetRequiredService<FormOwnerTokenKeepaliveRunner>(),
     sp.GetRequiredService<ILogger<FormOwnerTokenKeepaliveService>>(),
-    keepaliveInterval
+    keepaliveInterval,
+    TimeSpan.FromMinutes(5)
 ));
 
 var app = builder.Build();
