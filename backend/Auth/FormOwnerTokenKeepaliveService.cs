@@ -86,40 +86,71 @@ public class FormOwnerTokenKeepaliveRunner
     }
 }
 
+/// <summary>
+/// Refreshes the tokens of active form owners at start and then at each interval.
+/// A deploy restarts the service, so a run at start keeps refresh tokens alive when deploys are more frequent than the interval.
+/// </summary>
 public class FormOwnerTokenKeepaliveService : BackgroundService
 {
-    private readonly FormOwnerTokenKeepaliveRunner _runner;
+    private readonly Func<CancellationToken, Task> _refresh;
     private readonly ILogger<FormOwnerTokenKeepaliveService> _logger;
     private readonly TimeSpan _interval;
+    private readonly TimeSpan _startDelay;
 
     public FormOwnerTokenKeepaliveService(
         FormOwnerTokenKeepaliveRunner runner,
         ILogger<FormOwnerTokenKeepaliveService> logger,
-        TimeSpan interval)
+        TimeSpan interval,
+        TimeSpan startDelay)
+        : this(cancellationToken => runner.RefreshActiveFormOwnerTokens(cancellationToken), logger, interval, startDelay)
     {
-        _runner = runner;
+    }
+
+    public FormOwnerTokenKeepaliveService(
+        Func<CancellationToken, Task> refresh,
+        ILogger<FormOwnerTokenKeepaliveService> logger,
+        TimeSpan interval,
+        TimeSpan startDelay)
+    {
+        _refresh = refresh;
         _logger = logger;
         _interval = interval;
+        _startDelay = startDelay;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(_interval);
-
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            // The delay lets the previous revision finish its own refreshes before this one starts.
+            if (_startDelay > TimeSpan.Zero)
             {
-                await _runner.RefreshActiveFormOwnerTokens(stoppingToken);
+                await Task.Delay(_startDelay, stoppingToken);
             }
+
+            using var timer = new PeriodicTimer(_interval);
+            do
+            {
+                await RunOnce(stoppingToken);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // shutdown
         }
-        catch (Exception ex)
+    }
+
+    private async Task RunOnce(CancellationToken stoppingToken)
+    {
+        try
         {
-            _logger.LogError(ex, "Form owner token keepalive service failed.");
+            await _refresh(stoppingToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            // One failed run must not stop the next runs.
+            _logger.LogError(ex, "Form owner token keepalive run failed.");
         }
     }
 }
