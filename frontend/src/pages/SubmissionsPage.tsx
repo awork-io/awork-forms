@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api, type Form, type FormDetail, type Submission } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useTranslation } from 'react-i18next';
-import { getFieldLabels } from '@/lib/form-types';
+import { getFieldLabels, getFieldOptionLabels, type FieldOptionLabels } from '@/lib/form-types';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowLeft, ClipboardList, Copy, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -33,14 +33,21 @@ export function SubmissionsPage() {
 
   const handleSelectSubmission = async (submission: Submission | null) => {
     setSelectedSubmission(submission);
-    if (submission && !formId) {
-      try {
-        const formData = await api.getForm(submission.formId);
-        setSelectedForm(formData);
-      } catch {
-        setSelectedForm(null);
-      }
-    } else {
+    if (!submission || formId) {
+      setSelectedForm(null);
+      return;
+    }
+
+    const matchingForm = forms.find((item) => item.id === submission.formId);
+    if (matchingForm?.fieldsJson !== undefined) {
+      setSelectedForm(null);
+      return;
+    }
+
+    try {
+      const formData = await api.getForm(submission.formId);
+      setSelectedForm(formData);
+    } catch {
       setSelectedForm(null);
     }
   };
@@ -136,8 +143,35 @@ export function SubmissionsPage() {
       minute: '2-digit',
     });
 
-  const activeForm = form || selectedForm;
-  const fieldLabels = getFieldLabels(activeForm?.fieldsJson);
+  const fieldOptionLabelsByFormId = useMemo(() => {
+    const map: Record<number, FieldOptionLabels> = {};
+    for (const item of forms) {
+      if (item.fieldsJson !== undefined) {
+        map[item.id] = getFieldOptionLabels(item.fieldsJson);
+      }
+    }
+    if (form) {
+      map[form.id] = getFieldOptionLabels(form.fieldsJson);
+    }
+    if (selectedForm) {
+      map[selectedForm.id] = getFieldOptionLabels(selectedForm.fieldsJson);
+    }
+    return map;
+  }, [forms, form, selectedForm]);
+
+  const activeFieldsJson = useMemo(() => {
+    if (form) return form.fieldsJson;
+    if (selectedForm && selectedForm.id === selectedSubmission?.formId) {
+      return selectedForm.fieldsJson;
+    }
+    if (selectedSubmission) {
+      return forms.find((item) => item.id === selectedSubmission.formId)?.fieldsJson;
+    }
+    return undefined;
+  }, [form, selectedForm, selectedSubmission, forms]);
+
+  const fieldLabels = useMemo(() => getFieldLabels(activeFieldsJson), [activeFieldsJson]);
+  const fieldOptionLabels = useMemo(() => getFieldOptionLabels(activeFieldsJson), [activeFieldsJson]);
 
   if (isLoading) {
     return (
@@ -246,6 +280,7 @@ export function SubmissionsPage() {
             retryingSubmissionId={retryingSubmissionId}
             formatDate={formatDate}
             workspaceUrl={user?.workspaceUrl}
+            fieldOptionLabelsByFormId={fieldOptionLabelsByFormId}
           />
         </Card>
       )}
@@ -259,6 +294,7 @@ export function SubmissionsPage() {
         }}
         submission={selectedSubmission}
         fieldLabels={fieldLabels}
+        fieldOptionLabels={fieldOptionLabels}
         workspaceUrl={user?.workspaceUrl}
         formatFullDate={formatFullDate}
       />

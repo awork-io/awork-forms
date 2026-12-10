@@ -31,4 +31,34 @@ describe('SubmissionDetailDialog', () => {
 
     expect(screen.getByText('submissions.emptyValue')).toBeInTheDocument();
   });
+
+  it('shows option labels for select and multiselect answers and keeps raw values for removed options', () => {
+    const optionSubmission: Submission = {
+      ...submission,
+      dataJson: JSON.stringify({
+        art: 'option1',
+        topics: ['option1', 'option2', 'removed-option'],
+      }),
+    };
+
+    render(
+      <SubmissionDetailDialog
+        open
+        onOpenChange={vi.fn()}
+        submission={optionSubmission}
+        fieldLabels={{ art: 'Art', topics: 'Themen' }}
+        fieldOptionLabels={{
+          art: { option1: 'Störung', option2: 'Anfrage' },
+          topics: { option1: 'Support', option2: 'Billing' },
+        }}
+        formatFullDate={() => '18 September 2026'}
+      />
+    );
+
+    expect(screen.getByText('Störung')).toBeInTheDocument();
+    expect(screen.getByText('Support')).toBeInTheDocument();
+    expect(screen.getByText('Billing')).toBeInTheDocument();
+    expect(screen.getByText('removed-option')).toBeInTheDocument();
+    expect(screen.queryByText('option1')).not.toBeInTheDocument();
+  });
 });

@@ -39,6 +39,7 @@ public class FormsService
                 UpdatedByName = db.Users.Where(u => u.Id == f.UpdatedBy).Select(u => u.Name).FirstOrDefault(),
                 Name = f.Name,
                 Description = f.Description,
+                FieldsJson = f.FieldsJson,
                 IsSharedWithWorkspace = f.IsSharedWithWorkspace,
                 IsActive = f.IsActive,
                 CreatedAt = f.CreatedAt,

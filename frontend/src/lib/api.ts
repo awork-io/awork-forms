@@ -33,6 +33,7 @@ export interface Form {
   updatedByName?: string;
   name: string;
   description?: string;
+  fieldsJson?: string;
   isSharedWithWorkspace: boolean;
   isActive: boolean;
   createdAt: string;

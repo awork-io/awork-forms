@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { createField, FIELD_TYPES, getRatingMax, getRatingMin, getRatingSteps, isFileValueArray, isInputField, type FieldType } from './form-types';
+import {
+  createField,
+  FIELD_TYPES,
+  getFieldOptionLabels,
+  getRatingMax,
+  getRatingMin,
+  getRatingSteps,
+  isFileValueArray,
+  isInputField,
+  resolveFieldOptionLabel,
+  type FieldType,
+} from './form-types';
 
 describe('FIELD_TYPES', () => {
   it('should contain all expected field types', () => {
@@ -189,5 +200,61 @@ describe('getRatingMin / getRatingSteps', () => {
     expect(getRatingMin({ ratingStyle: 'numbers', ratingMin: 0 })).toBe(0);
     expect(getRatingSteps({ ratingStyle: 'numbers', ratingMin: 0, ratingMax: 10 })).toHaveLength(11);
     expect(getRatingSteps({ ratingStyle: 'numbers', ratingMin: 0, ratingMax: 10 })[0]).toBe(0);
+  });
+});
+
+describe('getFieldOptionLabels / resolveFieldOptionLabel', () => {
+  it('maps option values to labels for select and multiselect fields only', () => {
+    const fieldsJson = JSON.stringify([
+      {
+        id: 'art',
+        type: 'select',
+        label: 'Art',
+        required: true,
+        options: [
+          { label: 'Störung', value: 'option1' },
+          { label: 'Anfrage', value: 'option2' },
+          { label: '   ', value: 'blank' },
+        ],
+      },
+      {
+        id: 'topics',
+        type: 'multiselect',
+        label: 'Themen',
+        required: false,
+        options: [
+          { label: 'Abrechnung', value: 'option1' },
+          { label: 'Support', value: 'option2' },
+        ],
+      },
+      {
+        id: 'notes',
+        type: 'text',
+        label: 'Notizen',
+        required: false,
+      },
+    ]);
+
+    const labels = getFieldOptionLabels(fieldsJson);
+
+    expect(labels).toEqual({
+      art: {
+        option1: 'Störung',
+        option2: 'Anfrage',
+      },
+      topics: {
+        option1: 'Abrechnung',
+        option2: 'Support',
+      },
+    });
+    expect(resolveFieldOptionLabel('art', 'option1', labels)).toBe('Störung');
+    expect(resolveFieldOptionLabel('art', 'removed-option', labels)).toBe('removed-option');
+    expect(resolveFieldOptionLabel('art', 'toString', labels)).toBe('toString');
+    expect(resolveFieldOptionLabel('notes', 'option1', labels)).toBe('option1');
+  });
+
+  it('returns an empty map for missing or invalid fieldsJson', () => {
+    expect(getFieldOptionLabels(undefined)).toEqual({});
+    expect(getFieldOptionLabels('not-json')).toEqual({});
   });
 });

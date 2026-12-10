@@ -4,7 +4,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from '@/components/ui/badge';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Calendar, Check, Download, FileText, Paperclip, X } from 'lucide-react';
-import { isFileValue, isFileValueArray, formatFileSize } from '@/lib/form-types';
+import {
+  isFileValue,
+  isFileValueArray,
+  formatFileSize,
+  resolveFieldOptionLabel,
+  type FieldOptionLabels,
+} from '@/lib/form-types';
 import { SubmissionAworkLinks } from '@/components/submissions/SubmissionAworkLinks';
 import { SubmissionStatusBadge } from '@/components/submissions/SubmissionStatusBadge';
 import { parseSubmissionData } from '@/components/submissions/submission-utils';
@@ -14,6 +20,7 @@ interface SubmissionDetailDialogProps {
   onOpenChange: (open: boolean) => void;
   submission: Submission | null;
   fieldLabels: Record<string, string>;
+  fieldOptionLabels?: FieldOptionLabels;
   workspaceUrl?: string | null;
   formatFullDate: (dateString: string) => string;
 }
@@ -23,18 +30,19 @@ export function SubmissionDetailDialog({
   onOpenChange,
   submission,
   fieldLabels,
+  fieldOptionLabels,
   workspaceUrl,
   formatFullDate,
 }: SubmissionDetailDialogProps) {
   const { t } = useTranslation();
 
-  const renderFieldValue = (value: unknown): ReactNode => {
+  const renderFieldValue = (fieldId: string, value: unknown): ReactNode => {
     if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
       return <span className="text-muted-foreground italic">{t('submissions.emptyValue')}</span>;
     }
 
     if (isFileValueArray(value)) {
-      return <div className="space-y-2">{value.map((file) => <div key={file.fileUrl}>{renderFieldValue(file)}</div>)}</div>;
+      return <div className="space-y-2">{value.map((file) => <div key={file.fileUrl}>{renderFieldValue(fieldId, file)}</div>)}</div>;
     }
 
     if (isFileValue(value)) {
@@ -84,7 +92,9 @@ export function SubmissionDetailDialog({
         <div className="flex flex-wrap gap-1">
           {value.map((item, i) => (
             <Badge key={i} variant="secondary" className="text-xs">
-              {String(item)}
+              {typeof item === 'string'
+                ? resolveFieldOptionLabel(fieldId, item, fieldOptionLabels)
+                : String(item)}
             </Badge>
           ))}
         </div>
@@ -99,7 +109,11 @@ export function SubmissionDetailDialog({
       );
     }
 
-    return <span className="break-words">{String(value)}</span>;
+    const displayValue = typeof value === 'string'
+      ? resolveFieldOptionLabel(fieldId, value, fieldOptionLabels)
+      : String(value);
+
+    return <span className="break-words">{displayValue}</span>;
   };
 
   return (
@@ -154,7 +168,7 @@ export function SubmissionDetailDialog({
                         {fieldLabels[key] || key}
                       </span>
                     </div>
-                    <div className="px-4 py-3 text-sm">{renderFieldValue(value)}</div>
+                    <div className="px-4 py-3 text-sm">{renderFieldValue(key, value)}</div>
                   </div>
                 ))}
               </div>
