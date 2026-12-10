@@ -436,16 +436,57 @@ export function formatFileSize(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+export type FieldOptionLabels = Record<string, Record<string, string>>;
+
+export function parseFormFields(fieldsJson: string | undefined): FormField[] {
+  if (!fieldsJson) return [];
+  try {
+    const parsed = JSON.parse(fieldsJson);
+    return Array.isArray(parsed) ? (parsed as FormField[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 // Parse form fields to get field ID to label mapping
 export function getFieldLabels(fieldsJson: string | undefined): Record<string, string> {
-  if (!fieldsJson) return {};
-  try {
-    const fields: FormField[] = JSON.parse(fieldsJson);
-    return fields.reduce((acc, field) => {
-      acc[field.id] = field.label;
+  return parseFormFields(fieldsJson).reduce((acc, field) => {
+    acc[field.id] = field.label;
+    return acc;
+  }, {} as Record<string, string>);
+}
+
+// Parse select and multiselect fields to map field ID -> option value -> readable label
+export function getFieldOptionLabels(fieldsJson: string | undefined): FieldOptionLabels {
+  return parseFormFields(fieldsJson).reduce((acc, field) => {
+    if ((field.type !== 'select' && field.type !== 'multiselect') || !field.options?.length) {
       return acc;
-    }, {} as Record<string, string>);
-  } catch {
-    return {};
+    }
+
+    const optionLabels: Record<string, string> = {};
+    for (const option of field.options) {
+      if (typeof option.label === 'string' && option.label.trim()) {
+        optionLabels[option.value] = option.label;
+      }
+    }
+
+    if (Object.keys(optionLabels).length > 0) {
+      acc[field.id] = optionLabels;
+    }
+
+    return acc;
+  }, {} as FieldOptionLabels);
+}
+
+export function resolveFieldOptionLabel(
+  fieldId: string,
+  value: string,
+  fieldOptionLabels?: FieldOptionLabels
+): string {
+  if (!fieldOptionLabels || !Object.prototype.hasOwnProperty.call(fieldOptionLabels, fieldId)) {
+    return value;
   }
+
+  const optionLabels = fieldOptionLabels[fieldId];
+  return Object.prototype.hasOwnProperty.call(optionLabels, value) ? optionLabels[value] : value;
 }

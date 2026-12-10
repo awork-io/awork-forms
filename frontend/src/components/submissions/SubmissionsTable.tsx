@@ -1,4 +1,5 @@
 import type { Submission } from '@/lib/api';
+import type { FieldOptionLabels } from '@/lib/form-types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Eye, Info, Loader2, RotateCcw } from 'lucide-react';
@@ -16,6 +17,7 @@ interface SubmissionsTableProps {
   retryingSubmissionId: number | null;
   formatDate: (dateString: string) => string;
   workspaceUrl?: string | null;
+  fieldOptionLabelsByFormId?: Record<number, FieldOptionLabels>;
 }
 
 export function SubmissionsTable({
@@ -26,6 +28,7 @@ export function SubmissionsTable({
   retryingSubmissionId,
   formatDate,
   workspaceUrl,
+  fieldOptionLabelsByFormId,
 }: SubmissionsTableProps) {
   const { t } = useTranslation();
 
@@ -63,7 +66,7 @@ export function SubmissionsTable({
             ) : null}
             <TableCell className="max-w-[250px]">
               <span className="text-muted-foreground truncate block">
-                {getSubmissionPreview(submission.dataJson)}
+                {getSubmissionPreview(submission.dataJson, fieldOptionLabelsByFormId?.[submission.formId])}
               </span>
             </TableCell>
             <TableCell>

@@ -137,11 +137,13 @@ public class FormsServiceTests : IDisposable
     [Fact]
     public void GetFormsByUser_ReturnsUserForms()
     {
-        _formsService.CreateForm(new CreateFormDto { Name = "Form 1" }, _testUserId);
+        var fieldsJson = "[{\"id\":\"field-1\",\"type\":\"select\",\"label\":\"Art\",\"options\":[{\"label\":\"Störung\",\"value\":\"option1\"}]}]";
+        _formsService.CreateForm(new CreateFormDto { Name = "Form 1", FieldsJson = fieldsJson }, _testUserId);
         _formsService.CreateForm(new CreateFormDto { Name = "Form 2" }, _testUserId);
 
         var result = _formsService.GetFormsByUser(_testUserId);
         Assert.Equal(2, result.Count);
+        Assert.Contains(result, form => form.Name == "Form 1" && form.FieldsJson == fieldsJson);
     }
 
     [Fact]
