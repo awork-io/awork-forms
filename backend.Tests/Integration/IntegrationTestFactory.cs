@@ -37,6 +37,7 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
     public static readonly Guid AworkSelectCustomFieldId = Guid.Parse("7f7f7f7f-7f7f-7f7f-7f7f-7f7f7f7f7f7f");
     public static readonly Guid AworkMultiSelectCustomFieldId = Guid.Parse("7d7d7d7d-7d7d-7d7d-7d7d-7d7d7d7d7d7d");
     public static readonly Guid AworkColoredMultiSelectCustomFieldId = Guid.Parse("7c7c7c7c-7c7c-7c7c-7c7c-7c7c7c7c7c7c");
+    public static readonly Guid AworkEmptyMultiSelectCustomFieldId = Guid.Parse("7b7b7b7b-7b7b-7b7b-7b7b-7b7b7b7b7b7b");
     public static readonly Guid AworkNumberCustomFieldId = Guid.Parse("7e7e7e7e-7e7e-7e7e-7e7e-7e7e7e7e7e7e");
     public static readonly Guid AworkSelectOptionId = Guid.Parse("8f8f8f8f-8f8f-8f8f-8f8f-8f8f8f8f8f8f");
     public static readonly Guid AworkMultiSelectOptionDesignId = Guid.Parse("8d8d8d8d-8d8d-8d8d-8d8d-8d8d8d8d8d81");
@@ -288,6 +289,16 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
                             new { id = AworkColoredMultiSelectOptionRedId, value = "Red", order = 1, color = "red" },
                             new { id = AworkColoredMultiSelectOptionBlueId, value = "Blue", order = 2, color = "blue" }
                         }
+                    },
+                    new
+                    {
+                        id = AworkEmptyMultiSelectCustomFieldId,
+                        name = "Archived Options",
+                        type = "multiSelect",
+                        entity = "task",
+                        isRequired = false,
+                        isArchived = false,
+                        selectionOptions = Array.Empty<object>()
                     }
                 }
             }

@@ -672,14 +672,12 @@ public class SubmissionProcessor
 
             if (mappedField?.Type != "multiselect")
             {
-                var beforeCount = resolvedIds.Count;
                 foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     TryAdd(token);
                 }
 
-                if (resolvedIds.Count == beforeCount &&
-                    !string.IsNullOrWhiteSpace(display) &&
+                if (!string.IsNullOrWhiteSpace(display) &&
                     !string.Equals(display, raw, StringComparison.Ordinal))
                 {
                     foreach (var token in display.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -773,7 +771,7 @@ public class SubmissionProcessor
 
         if (Guid.TryParse(trimmed, out var parsedId))
         {
-            if (definition.SelectionOptions is not { Count: > 0 } ||
+            if (definition.SelectionOptions == null ||
                 definition.SelectionOptions.Any(o => o.Id == parsedId))
             {
                 selectionId = parsedId;
@@ -788,7 +786,9 @@ public class SubmissionProcessor
         }
 
         var match = definition.SelectionOptions.FirstOrDefault(o =>
-            string.Equals(o.Value.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+                string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))
+            ?? definition.SelectionOptions.FirstOrDefault(o =>
+                string.Equals(o.Value?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
 
         if (match == null)
         {
