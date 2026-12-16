@@ -188,7 +188,7 @@ export interface AworkTypeOfWork {
 export interface AworkCustomFieldDefinition {
   id: string;
   name: string;
-  type: string; // text, number, date, datetime, select, coloredSelect, link, boolean, user
+  type: string; // text, number, date, datetime, select, coloredSelect, multiSelect, coloredMultiSelect, link, boolean, user, client
   entity?: string;
   isRequired: boolean;
   isArchived: boolean;
