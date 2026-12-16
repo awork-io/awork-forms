@@ -641,12 +641,26 @@ public class SubmissionProcessor
         var resolvedIds = new List<Guid>();
         var seen = new HashSet<Guid>();
 
-        void TryAdd(string candidate)
+        bool TryAdd(string candidate)
         {
-            if (TryResolveSelectionOptionId(definition, candidate, out var optionId) && seen.Add(optionId))
-            {
+            if (!TryResolveSelectionOptionId(definition, candidate, out var optionId))
+                return false;
+
+            if (seen.Add(optionId))
                 resolvedIds.Add(optionId);
+
+            return true;
+        }
+
+        bool TryAddTokens(string value)
+        {
+            var matchedAny = false;
+            foreach (var token in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (TryAdd(token))
+                    matchedAny = true;
             }
+            return matchedAny;
         }
 
         for (var i = 0; i < rawValues.Count; i++)
@@ -654,41 +668,32 @@ public class SubmissionProcessor
             var raw = rawValues[i];
             var display = displayValues != null && i < displayValues.Count ? displayValues[i] : null;
 
-            if (TryResolveSelectionOptionId(definition, raw, out var optionId))
+            // 1. Explicit option GUIDs always take precedence.
+            if (TryResolveSelectionOptionGuid(definition, raw, out var explicitId))
             {
-                if (seen.Add(optionId))
-                    resolvedIds.Add(optionId);
+                if (seen.Add(explicitId))
+                    resolvedIds.Add(explicitId);
                 continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(display) &&
-                !string.Equals(display, raw, StringComparison.Ordinal) &&
-                TryResolveSelectionOptionId(definition, display, out optionId))
+            // 2. Try the current display label (whole value first, then comma-separated tokens for non-multiselect fields).
+            if (!string.IsNullOrWhiteSpace(display))
             {
-                if (seen.Add(optionId))
-                    resolvedIds.Add(optionId);
-                continue;
+                if (TryAdd(display))
+                    continue;
+
+                if (mappedField?.Type != "multiselect" && TryAddTokens(display))
+                    continue;
             }
 
-            if (mappedField?.Type != "multiselect")
+            // 3. Fall back to the stored raw value only when the display label yielded no matches.
+            if (!string.Equals(raw, display, StringComparison.Ordinal))
             {
-                var beforeCount = resolvedIds.Count;
-                if (!string.IsNullOrWhiteSpace(display))
-                {
-                    foreach (var token in display.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    {
-                        TryAdd(token);
-                    }
-                }
+                if (TryAdd(raw))
+                    continue;
 
-                if (resolvedIds.Count == beforeCount &&
-                    !string.Equals(raw, display, StringComparison.Ordinal))
-                {
-                    foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    {
-                        TryAdd(token);
-                    }
-                }
+                if (mappedField?.Type != "multiselect")
+                    TryAddTokens(raw);
             }
         }
 
@@ -764,6 +769,21 @@ public class SubmissionProcessor
         return bool.TryParse(value, out result);
     }
 
+    private static bool TryResolveSelectionOptionGuid(AworkCustomFieldDefinition definition, string value, out Guid selectionId)
+    {
+        var trimmed = value.Trim();
+        if (Guid.TryParse(trimmed, out var parsedId) &&
+            (definition.SelectionOptions == null ||
+             definition.SelectionOptions.Any(o => o.Id == parsedId)))
+        {
+            selectionId = parsedId;
+            return true;
+        }
+
+        selectionId = Guid.Empty;
+        return false;
+    }
+
     private static bool TryResolveSelectionOptionId(AworkCustomFieldDefinition definition, string value, out Guid selectionId)
     {
         var trimmed = value.Trim();
@@ -773,15 +793,8 @@ public class SubmissionProcessor
             return false;
         }
 
-        if (Guid.TryParse(trimmed, out var parsedId))
-        {
-            if (definition.SelectionOptions == null ||
-                definition.SelectionOptions.Any(o => o.Id == parsedId))
-            {
-                selectionId = parsedId;
-                return true;
-            }
-        }
+        if (TryResolveSelectionOptionGuid(definition, trimmed, out selectionId))
+            return true;
 
         if (definition.SelectionOptions == null)
         {

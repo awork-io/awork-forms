@@ -1189,7 +1189,8 @@ public class SubmissionProcessingTests
                 label = "Labels",
                 options = new[]
                 {
-                    new { label = "Other, Blue", value = "red,-blue" }
+                    new { label = "Blue", value = "blue" },
+                    new { label = "Other, Blue", value = "red" }
                 }
             },
             new
@@ -1234,7 +1235,7 @@ public class SubmissionProcessingTests
         {
             Data = new Dictionary<string, object>
             {
-                ["field-labels"] = "red,-blue",
+                ["field-labels"] = new[] { "blue", "red" },
                 ["field-stale"] = Guid.NewGuid().ToString()
             }
         };
