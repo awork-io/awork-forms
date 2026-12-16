@@ -672,15 +672,19 @@ public class SubmissionProcessor
 
             if (mappedField?.Type != "multiselect")
             {
-                foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    TryAdd(token);
-                }
-
-                if (!string.IsNullOrWhiteSpace(display) &&
-                    !string.Equals(display, raw, StringComparison.Ordinal))
+                var beforeCount = resolvedIds.Count;
+                if (!string.IsNullOrWhiteSpace(display))
                 {
                     foreach (var token in display.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        TryAdd(token);
+                    }
+                }
+
+                if (resolvedIds.Count == beforeCount &&
+                    !string.Equals(raw, display, StringComparison.Ordinal))
+                {
+                    foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
                         TryAdd(token);
                     }

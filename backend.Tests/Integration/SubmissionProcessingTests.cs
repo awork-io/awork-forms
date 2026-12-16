@@ -1189,7 +1189,7 @@ public class SubmissionProcessingTests
                 label = "Labels",
                 options = new[]
                 {
-                    new { label = "Red, Blue", value = "red,-blue" }
+                    new { label = "Other, Blue", value = "red,-blue" }
                 }
             },
             new
@@ -1226,6 +1226,9 @@ public class SubmissionProcessingTests
         var created = await createResponse.Content.ReadFromJsonAsync<FormDetailDto>();
         Assert.NotNull(created);
 
+        var setCustomFieldsPath = $"/api/v1/tasks/{IntegrationTestFactory.AworkCreatedTaskId}/setcustomfields";
+        var priorRequestCount = (await GetAworkRequestBodiesAsync(setCustomFieldsPath, "POST")).Count;
+
         using var publicClient = _factory.CreateClient();
         var submitDto = new CreateSubmissionDto
         {
@@ -1239,11 +1242,13 @@ public class SubmissionProcessingTests
         var submitResponse = await publicClient.PostAsJsonAsync($"/api/f/{created!.PublicId}/submit", submitDto);
         Assert.Equal(HttpStatusCode.Created, submitResponse.StatusCode);
 
-        var customFieldBodies = await GetAworkRequestBodiesAsync($"/api/v1/tasks/{IntegrationTestFactory.AworkCreatedTaskId}/setcustomfields", "POST");
-        Assert.Contains(customFieldBodies, body =>
-            body.Contains($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkColoredMultiSelectCustomFieldId}\"") &&
-            body.Contains($"\"selectionOptionIdsValue\":[\"{IntegrationTestFactory.AworkColoredMultiSelectOptionRedId}\",\"{IntegrationTestFactory.AworkColoredMultiSelectOptionBlueId}\"]") &&
-            !body.Contains($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkEmptyMultiSelectCustomFieldId}\""));
+        var allBodies = await GetAworkRequestBodiesAsync(setCustomFieldsPath, "POST");
+        var newBodies = allBodies.Take(allBodies.Count - priorRequestCount).ToList();
+        var body = Assert.Single(newBodies);
+        Assert.Contains($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkColoredMultiSelectCustomFieldId}\"", body);
+        Assert.Contains($"\"selectionOptionIdsValue\":[\"{IntegrationTestFactory.AworkColoredMultiSelectOptionBlueId}\"]", body);
+        Assert.DoesNotContain(IntegrationTestFactory.AworkColoredMultiSelectOptionRedId.ToString(), body);
+        Assert.DoesNotContain($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkEmptyMultiSelectCustomFieldId}\"", body);
     }
 
     private async Task<List<string>> GetAworkRequestBodiesAsync(string path, string method = "POST")
