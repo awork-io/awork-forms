@@ -92,12 +92,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 10
             }));
 
+    var publicPermitLimit = int.TryParse(Environment.GetEnvironmentVariable("PUBLIC_RATE_LIMIT_PERMIT_LIMIT"), out var parsedPublicLimit) && parsedPublicLimit > 0
+        ? parsedPublicLimit
+        : 30;
+
     options.AddPolicy("public", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 30,
+                PermitLimit = publicPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0

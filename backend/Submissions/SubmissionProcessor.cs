@@ -565,6 +565,7 @@ public class SubmissionProcessor
         Dictionary<Guid, AworkCustomFieldDefinition> customFieldDefinitions)
     {
         var result = new List<CustomFieldValue>();
+        var resultIndexByDefinitionId = new Dictionary<Guid, int>();
 
         foreach (var mapping in customFieldMappings)
         {
@@ -573,17 +574,123 @@ public class SubmissionProcessor
             if (!customFieldDefinitions.TryGetValue(customFieldId.Value, out var definition))
                 continue;
 
-            var rawValue = GetMappedValue(formData, formFields, mapping.FormFieldId);
-            if (string.IsNullOrEmpty(rawValue)) continue;
+            var mappedField = formFields.FirstOrDefault(f => f.Id == mapping.FormFieldId);
+            CustomFieldValue? customFieldValue;
 
-            var displayValue = GetMappedValue(formData, formFields, mapping.FormFieldId, mapSelectToLabel: true);
-            var customFieldValue = BuildCustomFieldValue(definition, rawValue, displayValue);
+            if (IsMultiSelectCustomFieldType(definition.Type))
+            {
+                var rawValues = GetMappedValues(formData, formFields, mapping.FormFieldId);
+                if (rawValues == null || rawValues.Count == 0) continue;
+
+                var displayValues = GetMappedValues(formData, formFields, mapping.FormFieldId, mapSelectToLabel: true);
+                var resolvedIds = ResolveMultiSelectOptionIds(definition, mappedField, rawValues, displayValues);
+                if (resolvedIds.Count == 0) continue;
+
+                customFieldValue = new CustomFieldValue { SelectionOptionIdsValue = resolvedIds };
+            }
+            else
+            {
+                var rawValue = GetMappedValue(formData, formFields, mapping.FormFieldId);
+                if (string.IsNullOrEmpty(rawValue)) continue;
+
+                var displayValue = GetMappedValue(formData, formFields, mapping.FormFieldId, mapSelectToLabel: true);
+                customFieldValue = BuildCustomFieldValue(definition, rawValue, displayValue);
+            }
+
             if (customFieldValue == null) continue;
             customFieldValue.CustomFieldDefinitionId = customFieldId.Value;
-            result.Add(customFieldValue);
+
+            if (resultIndexByDefinitionId.TryGetValue(customFieldId.Value, out var existingIndex))
+            {
+                var existing = result[existingIndex];
+                if (existing.SelectionOptionIdsValue != null && customFieldValue.SelectionOptionIdsValue != null)
+                {
+                    foreach (var optionId in customFieldValue.SelectionOptionIdsValue)
+                    {
+                        if (!existing.SelectionOptionIdsValue.Contains(optionId))
+                            existing.SelectionOptionIdsValue.Add(optionId);
+                    }
+                }
+                else
+                {
+                    result[existingIndex] = customFieldValue;
+                }
+            }
+            else
+            {
+                resultIndexByDefinitionId[customFieldId.Value] = result.Count;
+                result.Add(customFieldValue);
+            }
         }
 
         return result;
+    }
+
+    private static bool IsMultiSelectCustomFieldType(string? type)
+    {
+        var normalized = type?.Trim().ToLowerInvariant();
+        return normalized is "multiselect" or "coloredmultiselect";
+    }
+
+    private static List<Guid> ResolveMultiSelectOptionIds(
+        AworkCustomFieldDefinition definition,
+        FormFieldInfo? mappedField,
+        List<string> rawValues,
+        List<string>? displayValues)
+    {
+        var resolvedIds = new List<Guid>();
+        var seen = new HashSet<Guid>();
+
+        void TryAdd(string candidate)
+        {
+            if (TryResolveSelectionOptionId(definition, candidate, out var optionId) && seen.Add(optionId))
+            {
+                resolvedIds.Add(optionId);
+            }
+        }
+
+        for (var i = 0; i < rawValues.Count; i++)
+        {
+            var raw = rawValues[i];
+            var display = displayValues != null && i < displayValues.Count ? displayValues[i] : null;
+
+            if (TryResolveSelectionOptionId(definition, raw, out var optionId))
+            {
+                if (seen.Add(optionId))
+                    resolvedIds.Add(optionId);
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(display) &&
+                !string.Equals(display, raw, StringComparison.Ordinal) &&
+                TryResolveSelectionOptionId(definition, display, out optionId))
+            {
+                if (seen.Add(optionId))
+                    resolvedIds.Add(optionId);
+                continue;
+            }
+
+            if (mappedField?.Type != "multiselect")
+            {
+                var beforeCount = resolvedIds.Count;
+                foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    TryAdd(token);
+                }
+
+                if (resolvedIds.Count == beforeCount &&
+                    !string.IsNullOrWhiteSpace(display) &&
+                    !string.Equals(display, raw, StringComparison.Ordinal))
+                {
+                    foreach (var token in display.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        TryAdd(token);
+                    }
+                }
+            }
+        }
+
+        return resolvedIds;
     }
 
     private static CustomFieldValue? BuildCustomFieldValue(AworkCustomFieldDefinition definition, string rawValue, string? displayValue)
@@ -657,16 +764,38 @@ public class SubmissionProcessor
 
     private static bool TryResolveSelectionOptionId(AworkCustomFieldDefinition definition, string value, out Guid selectionId)
     {
-        if (Guid.TryParse(value, out selectionId))
-            return true;
+        var trimmed = value.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            selectionId = Guid.Empty;
+            return false;
+        }
+
+        if (Guid.TryParse(trimmed, out var parsedId))
+        {
+            if (definition.SelectionOptions is not { Count: > 0 } ||
+                definition.SelectionOptions.Any(o => o.Id == parsedId))
+            {
+                selectionId = parsedId;
+                return true;
+            }
+        }
 
         if (definition.SelectionOptions == null)
+        {
+            selectionId = Guid.Empty;
             return false;
+        }
 
         var match = definition.SelectionOptions.FirstOrDefault(o =>
-            string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+            string.Equals(o.Value.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
 
-        if (match == null) return false;
+        if (match == null)
+        {
+            selectionId = Guid.Empty;
+            return false;
+        }
+
         selectionId = match.Id;
         return true;
     }

@@ -100,4 +100,72 @@ describe('FieldConfigDialog', () => {
       ],
     });
   });
+
+  it('lists and maps multiSelect and coloredMultiSelect custom fields', async () => {
+    const user = userEvent.setup();
+    let currentConfig: AworkIntegrationConfig = {
+      ...emptyAworkConfig,
+      actionType: 'task',
+    };
+    const onAworkConfigChange = vi.fn((updater) => {
+      currentConfig = typeof updater === 'function' ? updater(currentConfig) : updater;
+    });
+    const field: FormField = {
+      id: 'field-multi',
+      type: 'multiselect',
+      label: 'Areas',
+      required: false,
+      options: [
+        { label: 'Design', value: 'design' },
+        { label: 'Engineering', value: 'engineering' },
+      ],
+    };
+
+    render(
+      <FieldConfigDialog
+        field={field}
+        open
+        onOpenChange={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        aworkConfig={currentConfig}
+        onAworkConfigChange={onAworkConfigChange}
+        aworkCustomFields={[
+          {
+            id: 'cf-multi',
+            name: 'Areas',
+            type: 'multiSelect',
+            entity: 'task',
+            isRequired: false,
+            isArchived: false,
+          },
+          {
+            id: 'cf-colored-multi',
+            name: 'Colored Labels',
+            type: 'coloredMultiSelect',
+            entity: 'task',
+            isRequired: false,
+            isArchived: false,
+          },
+        ]}
+      />
+    );
+
+    await user.click(screen.getByRole('combobox'));
+
+    expect(screen.getByText('Areas')).toBeInTheDocument();
+    expect(screen.getByText('multiSelect')).toBeInTheDocument();
+    expect(screen.getByText('Colored Labels')).toBeInTheDocument();
+    expect(screen.getByText('coloredMultiSelect')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Colored Labels'));
+
+    expect(currentConfig.taskFieldMappings).toEqual([
+      {
+        formFieldId: 'field-multi',
+        aworkField: 'custom:cf-colored-multi',
+        aworkFieldLabel: 'Colored Labels',
+      },
+    ]);
+  });
 });

@@ -957,6 +957,223 @@ public class SubmissionProcessingTests
             !body.Contains("\"textValue\":\"option1\""));
     }
 
+    [Fact]
+    public async Task SubmitForm_CustomMultiSelectMapping_SendsSelectionOptionIdsValue()
+    {
+        var (_, token) = await _factory.SeedUserAsync();
+        using var authedClient = _factory.CreateAuthenticatedClient(token);
+
+        var fields = new[]
+        {
+            new
+            {
+                id = "field-areas",
+                type = "multiselect",
+                label = "Bereiche",
+                options = new[]
+                {
+                    new { label = "Design, UX", value = "design-ux" },
+                    new { label = "Engineering", value = "engineering" },
+                    new { label = "Unknown", value = "unknown" }
+                }
+            }
+        };
+
+        var mappings = new
+        {
+            taskFieldMappings = new[]
+            {
+                new { formFieldId = "field-areas", aworkField = $"custom:{IntegrationTestFactory.AworkMultiSelectCustomFieldId}" }
+            },
+            projectFieldMappings = Array.Empty<object>()
+        };
+
+        var createDto = new CreateFormDto
+        {
+            Name = "Custom MultiSelect Mapping Form",
+            FieldsJson = JsonSerializer.Serialize(fields),
+            FieldMappingsJson = JsonSerializer.Serialize(mappings),
+            ActionType = "task",
+            AworkProjectId = IntegrationTestFactory.AworkProjectId,
+            AworkTypeOfWorkId = IntegrationTestFactory.AworkTypeOfWorkId,
+            IsActive = true
+        };
+
+        var createResponse = await authedClient.PostAsJsonAsync("/api/forms", createDto);
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<FormDetailDto>();
+        Assert.NotNull(created);
+
+        using var publicClient = _factory.CreateClient();
+        var submitDto = new CreateSubmissionDto
+        {
+            Data = new Dictionary<string, object>
+            {
+                ["field-areas"] = new[] { "design-ux", "engineering", "unknown" }
+            }
+        };
+
+        var submitResponse = await publicClient.PostAsJsonAsync($"/api/f/{created!.PublicId}/submit", submitDto);
+        Assert.Equal(HttpStatusCode.Created, submitResponse.StatusCode);
+
+        var customFieldBodies = await GetAworkRequestBodiesAsync($"/api/v1/tasks/{IntegrationTestFactory.AworkCreatedTaskId}/setcustomfields", "POST");
+        Assert.Contains(customFieldBodies, body =>
+            body.Contains($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkMultiSelectCustomFieldId}\"") &&
+            body.Contains($"\"selectionOptionIdsValue\":[\"{IntegrationTestFactory.AworkMultiSelectOptionDesignId}\",\"{IntegrationTestFactory.AworkMultiSelectOptionEngineeringId}\"]") &&
+            !body.Contains("\"selectionOptionIdValue\"") &&
+            !body.Contains("\"textValue\""));
+    }
+
+    [Fact]
+    public async Task SubmitForm_CustomColoredMultiSelectMapping_ResolvesCommaSeparatedTextAndDeduplicates()
+    {
+        var (_, token) = await _factory.SeedUserAsync();
+        using var authedClient = _factory.CreateAuthenticatedClient(token);
+
+        var fields = new[]
+        {
+            new
+            {
+                id = "field-labels",
+                type = "text",
+                label = "Labels"
+            }
+        };
+
+        var mappings = new
+        {
+            taskFieldMappings = new[]
+            {
+                new { formFieldId = "field-labels", aworkField = $"custom:{IntegrationTestFactory.AworkColoredMultiSelectCustomFieldId}" }
+            },
+            projectFieldMappings = Array.Empty<object>()
+        };
+
+        var createDto = new CreateFormDto
+        {
+            Name = "Colored MultiSelect Mapping Form",
+            FieldsJson = JsonSerializer.Serialize(fields),
+            FieldMappingsJson = JsonSerializer.Serialize(mappings),
+            ActionType = "task",
+            AworkProjectId = IntegrationTestFactory.AworkProjectId,
+            AworkTypeOfWorkId = IntegrationTestFactory.AworkTypeOfWorkId,
+            IsActive = true
+        };
+
+        var createResponse = await authedClient.PostAsJsonAsync("/api/forms", createDto);
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<FormDetailDto>();
+        Assert.NotNull(created);
+
+        using var publicClient = _factory.CreateClient();
+        var submitDto = new CreateSubmissionDto
+        {
+            Data = new Dictionary<string, object>
+            {
+                ["field-labels"] = "red, Blue, RED"
+            }
+        };
+
+        var submitResponse = await publicClient.PostAsJsonAsync($"/api/f/{created!.PublicId}/submit", submitDto);
+        Assert.Equal(HttpStatusCode.Created, submitResponse.StatusCode);
+
+        var customFieldBodies = await GetAworkRequestBodiesAsync($"/api/v1/tasks/{IntegrationTestFactory.AworkCreatedTaskId}/setcustomfields", "POST");
+        Assert.Contains(customFieldBodies, body =>
+            body.Contains($"\"customFieldDefinitionId\":\"{IntegrationTestFactory.AworkColoredMultiSelectCustomFieldId}\"") &&
+            body.Contains($"\"selectionOptionIdsValue\":[\"{IntegrationTestFactory.AworkColoredMultiSelectOptionRedId}\",\"{IntegrationTestFactory.AworkColoredMultiSelectOptionBlueId}\"]") &&
+            !body.Contains("\"selectionOptionIdValue\""));
+    }
+
+    [Fact]
+    public async Task SubmitForm_MultipleFieldsMappedToSameCustomMultiSelect_MergesSelectionOptionIds()
+    {
+        var (_, token) = await _factory.SeedUserAsync();
+        using var authedClient = _factory.CreateAuthenticatedClient(token);
+
+        var fields = new[]
+        {
+            new
+            {
+                id = "field-primary-area",
+                type = "select",
+                label = "Primary Area",
+                options = new[]
+                {
+                    new { label = "Engineering", value = "engineering" }
+                }
+            },
+            new
+            {
+                id = "field-extra-areas",
+                type = "multiselect",
+                label = "Extra Areas",
+                options = new[]
+                {
+                    new { label = "Engineering", value = "engineering" },
+                    new { label = "QA", value = "qa" }
+                }
+            }
+        };
+
+        var mappings = new
+        {
+            taskFieldMappings = new[]
+            {
+                new { formFieldId = "field-primary-area", aworkField = $"custom:{IntegrationTestFactory.AworkMultiSelectCustomFieldId}" },
+                new { formFieldId = "field-extra-areas", aworkField = $"custom:{IntegrationTestFactory.AworkMultiSelectCustomFieldId}" }
+            },
+            projectFieldMappings = Array.Empty<object>()
+        };
+
+        var createDto = new CreateFormDto
+        {
+            Name = "Merged MultiSelect Mapping Form",
+            FieldsJson = JsonSerializer.Serialize(fields),
+            FieldMappingsJson = JsonSerializer.Serialize(mappings),
+            ActionType = "task",
+            AworkProjectId = IntegrationTestFactory.AworkProjectId,
+            AworkTypeOfWorkId = IntegrationTestFactory.AworkTypeOfWorkId,
+            IsActive = true
+        };
+
+        var createResponse = await authedClient.PostAsJsonAsync("/api/forms", createDto);
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<FormDetailDto>();
+        Assert.NotNull(created);
+
+        using var publicClient = _factory.CreateClient();
+        var submitDto = new CreateSubmissionDto
+        {
+            Data = new Dictionary<string, object>
+            {
+                ["field-primary-area"] = "engineering",
+                ["field-extra-areas"] = new[] { "engineering", "qa" }
+            }
+        };
+
+        var submitResponse = await publicClient.PostAsJsonAsync($"/api/f/{created!.PublicId}/submit", submitDto);
+        Assert.Equal(HttpStatusCode.Created, submitResponse.StatusCode);
+
+        var customFieldBodies = await GetAworkRequestBodiesAsync($"/api/v1/tasks/{IntegrationTestFactory.AworkCreatedTaskId}/setcustomfields", "POST");
+        Assert.Contains(customFieldBodies, body =>
+        {
+            using var document = JsonDocument.Parse(body);
+            var entries = document.RootElement.EnumerateArray()
+                .Where(item => item.GetProperty("customFieldDefinitionId").GetGuid() == IntegrationTestFactory.AworkMultiSelectCustomFieldId)
+                .ToList();
+            if (entries.Count != 1)
+                return false;
+
+            var optionIds = entries[0].GetProperty("selectionOptionIdsValue")
+                .EnumerateArray()
+                .Select(item => item.GetGuid())
+                .ToList();
+
+            return optionIds.SequenceEqual(
+                [IntegrationTestFactory.AworkMultiSelectOptionEngineeringId, IntegrationTestFactory.AworkMultiSelectOptionQaId]);
+        });
+    }
+
     private async Task<List<string>> GetAworkRequestBodiesAsync(string path, string method = "POST")
     {
         var requests = await GetAworkRequestsAsync(path, method);

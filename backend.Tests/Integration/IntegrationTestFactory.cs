@@ -35,8 +35,15 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
     public static readonly Guid AworkWorkflowId = Guid.Parse("67676767-6767-6767-6767-676767676767");
     public static readonly Guid AworkCustomFieldId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     public static readonly Guid AworkSelectCustomFieldId = Guid.Parse("7f7f7f7f-7f7f-7f7f-7f7f-7f7f7f7f7f7f");
+    public static readonly Guid AworkMultiSelectCustomFieldId = Guid.Parse("7d7d7d7d-7d7d-7d7d-7d7d-7d7d7d7d7d7d");
+    public static readonly Guid AworkColoredMultiSelectCustomFieldId = Guid.Parse("7c7c7c7c-7c7c-7c7c-7c7c-7c7c7c7c7c7c");
     public static readonly Guid AworkNumberCustomFieldId = Guid.Parse("7e7e7e7e-7e7e-7e7e-7e7e-7e7e7e7e7e7e");
     public static readonly Guid AworkSelectOptionId = Guid.Parse("8f8f8f8f-8f8f-8f8f-8f8f-8f8f8f8f8f8f");
+    public static readonly Guid AworkMultiSelectOptionDesignId = Guid.Parse("8d8d8d8d-8d8d-8d8d-8d8d-8d8d8d8d8d81");
+    public static readonly Guid AworkMultiSelectOptionEngineeringId = Guid.Parse("8d8d8d8d-8d8d-8d8d-8d8d-8d8d8d8d8d82");
+    public static readonly Guid AworkMultiSelectOptionQaId = Guid.Parse("8d8d8d8d-8d8d-8d8d-8d8d-8d8d8d8d8d83");
+    public static readonly Guid AworkColoredMultiSelectOptionRedId = Guid.Parse("8c8c8c8c-8c8c-8c8c-8c8c-8c8c8c8c8c81");
+    public static readonly Guid AworkColoredMultiSelectOptionBlueId = Guid.Parse("8c8c8c8c-8c8c-8c8c-8c8c-8c8c8c8c8c82");
     public static readonly Guid AworkUserId = Guid.Parse("88888888-8888-8888-8888-888888888888");
     public static readonly Guid AworkSecondUserId = Guid.Parse("89898989-8989-8989-8989-898989898989");
     public static readonly Guid AworkCreatedProjectId = Guid.Parse("99999999-9999-9999-9999-999999999999");
@@ -66,6 +73,7 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
         Environment.SetEnvironmentVariable("JWT_SECRET_KEY", JwtSecret);
         Environment.SetEnvironmentVariable("AWORK_API_BASE_URL", AworkApiBaseUrl);
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
+        Environment.SetEnvironmentVariable("PUBLIC_RATE_LIMIT_PERMIT_LIMIT", "1000");
         return base.CreateHost(builder);
     }
 
@@ -250,6 +258,35 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
                         selectionOptions = new[]
                         {
                             new { id = AworkSelectOptionId, value = "Customer Success", order = 1 }
+                        }
+                    },
+                    new
+                    {
+                        id = AworkMultiSelectCustomFieldId,
+                        name = "Areas",
+                        type = "multiSelect",
+                        entity = "task",
+                        isRequired = false,
+                        isArchived = false,
+                        selectionOptions = new[]
+                        {
+                            new { id = AworkMultiSelectOptionDesignId, value = "Design, UX", order = 1 },
+                            new { id = AworkMultiSelectOptionEngineeringId, value = "Engineering", order = 2 },
+                            new { id = AworkMultiSelectOptionQaId, value = "QA", order = 3 }
+                        }
+                    },
+                    new
+                    {
+                        id = AworkColoredMultiSelectCustomFieldId,
+                        name = "Labels",
+                        type = "coloredMultiSelect",
+                        entity = "task",
+                        isRequired = false,
+                        isArchived = false,
+                        selectionOptions = new[]
+                        {
+                            new { id = AworkColoredMultiSelectOptionRedId, value = "Red", order = 1, color = "red" },
+                            new { id = AworkColoredMultiSelectOptionBlueId, value = "Blue", order = 2, color = "blue" }
                         }
                     }
                 }
